@@ -1,5 +1,7 @@
 ﻿# Hütchenspiel
 
+**[Hütchenspiel direkt im Browser spielen](https://shadowingtp-png.github.io/huetchenspiel/Huetchenspiel.html)**
+
 Ein kostenloses Browserspiel mit drei Hütchen und einer Fotojagd. Öffne [Huetchenspiel.html](Huetchenspiel.html) im Browser. Die Datei enthält das ganze Spiel und funktioniert offline ohne Installation oder Build.
 
 ## Spielen
