@@ -37,12 +37,14 @@ dialog h2{margin:0}
 #viewfinder.aligned{color:#adf4ad}
 #photo-result{min-height:1.5em}
 .photo-controls{display:flex;flex-wrap:wrap;gap:8px}
-.photo-controls button,#score-form button{font:inherit;padding:.45em .85em;border:0;border-radius:6px;cursor:pointer;background:#f6cb75;color:#281a12}
+.photo-controls button,#leaderboard button{font:inherit;padding:.45em .85em;border:0;border-radius:6px;cursor:pointer;background:#f6cb75;color:#281a12}
 #leaderboard{margin-top:24px;padding:12px;border:1px solid #a79877;border-radius:10px;text-align:left}
 #leaderboard summary{cursor:pointer;font-weight:bold}
 #score-form{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 #player-name{font:inherit;min-width:0;max-width:100%;padding:.4em}
 #scores{padding-inline-start:1.75em;overflow-wrap:anywhere}
+#scores li{margin-block:12px}
+.score-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
 </style>
 <main>
 <output id="balance" aria-label="Spielguthaben">250,00 €</output>
@@ -69,7 +71,8 @@ dialog h2{margin:0}
   <form id="score-form">
     <label for="player-name">Spielname</label>
     <input id="player-name" maxlength="24" required>
-    <button>Eintragen</button>
+    <button id="save-score">Eintragen</button>
+    <button id="cancel-score-edit" type="button" hidden>Abbrechen</button>
   </form>
   <p id="score-status" role="status">Die Bestenliste gilt für diesen Browser.</p>
   <ol id="scores"></ol>
@@ -96,6 +99,8 @@ const balanceDisplay = document.querySelector('#balance');
 const totalDisplay = document.querySelector('#total-winnings');
 const scoreForm = document.querySelector('#score-form');
 const playerNameInput = document.querySelector('#player-name');
+const saveScoreButton = document.querySelector('#save-score');
+const cancelScoreEdit = document.querySelector('#cancel-score-edit');
 const scoreStatus = document.querySelector('#score-status');
 const scoreList = document.querySelector('#scores');
 const ball = document.querySelector('#ball');
@@ -120,6 +125,7 @@ const euros = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR
 let balance = startingBalance;
 let totalWinnings = 0;
 let playerName = '';
+let editingScoreId = null;
 const scoreKey = 'huetchenspiel-leaderboard-v1';
 let sessionId = newSessionId();
 let scores = readScores();
@@ -220,6 +226,7 @@ function newSessionId() {
 function restartGame() {
   sessionId = newSessionId();
   playerName = '';
+  endScoreEdit();
   scoreStatus.textContent = 'Die Bestenliste gilt für diesen Browser.';
   totalWinnings = 0;
   totalDisplay.textContent = euros.format(totalWinnings);
@@ -232,12 +239,12 @@ function restartGame() {
   start.focus({preventScroll:true});
 }
 
-function readScores() {
+function readScores(fallback = []) {
   try {
     const stored = JSON.parse(localStorage.getItem(scoreKey));
     return Array.isArray(stored) ? stored : [];
   } catch {
-    return [];
+    return fallback;
   }
 }
 
@@ -246,31 +253,89 @@ function renderScores() {
   for (const score of scores) {
     const entry = document.createElement('li');
     entry.textContent = score.name + ' · ' + euros.format(score.total);
+    const actions = document.createElement('div');
+    actions.className = 'score-actions';
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.textContent = 'Umbenennen';
+    edit.setAttribute('aria-label', score.name + ' umbenennen');
+    edit.addEventListener('click', () => {
+      editingScoreId = score.id;
+      playerNameInput.value = score.name;
+      saveScoreButton.textContent = 'Namen speichern';
+      cancelScoreEdit.hidden = false;
+      playerNameInput.focus();
+      playerNameInput.select();
+    });
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = 'Löschen';
+    remove.setAttribute('aria-label', score.name + ' löschen');
+    remove.addEventListener('click', () => {
+      if (!confirm('Eintrag von „' + score.name + '“ löschen?')) return;
+      scores = readScores(scores).filter(item => item.id !== score.id);
+      if (score.id === sessionId) playerName = '';
+      if (editingScoreId === score.id) endScoreEdit();
+      persistScores('Eintrag gelöscht.');
+      playerNameInput.focus();
+    });
+    actions.append(edit, remove);
+    entry.append(actions);
     scoreList.append(entry);
   }
 }
 
 function saveScore() {
-  // Read again so scores saved in another tab are included.
-  const entries = new Map([...scores, ...readScores()].map(score => [score.id, score]));
+  const entries = new Map(readScores(scores).map(score => [score.id, score]));
   entries.set(sessionId, { id: sessionId, name: playerName, total: totalWinnings });
   scores = [...entries.values()].sort((a, b) => b.total - a.total).slice(0, 10);
+  persistScores(scores.some(score => score.id === sessionId)
+    ? 'Dein Ergebnis wurde gespeichert.'
+    : 'Dein Ergebnis liegt außerhalb der ersten zehn Plätze.');
+}
+
+function persistScores(message) {
   renderScores();
   try {
     localStorage.setItem(scoreKey, JSON.stringify(scores));
-    scoreStatus.textContent = scores.some(score => score.id === sessionId)
-      ? 'Dein Ergebnis wurde gespeichert.'
-      : 'Dein Ergebnis liegt außerhalb der ersten zehn Plätze.';
+    scoreStatus.textContent = message;
   } catch {
     scoreStatus.textContent = 'Der Browser blockiert das Speichern. Die Liste gilt bis zum Neuladen.';
   }
 }
+
+function endScoreEdit() {
+  editingScoreId = null;
+  playerNameInput.value = playerName;
+  saveScoreButton.textContent = 'Eintragen';
+  cancelScoreEdit.hidden = true;
+}
+
+cancelScoreEdit.addEventListener('click', () => {
+  endScoreEdit();
+  playerNameInput.focus();
+});
 
 scoreForm.addEventListener('submit', event => {
   event.preventDefault();
   const name = playerNameInput.value.trim();
   if (!name) {
     scoreStatus.textContent = 'Gib einen Spielnamen ein.';
+    return;
+  }
+  if (editingScoreId !== null) {
+    scores = readScores(scores);
+    const entry = scores.find(score => score.id === editingScoreId);
+    if (!entry) {
+      endScoreEdit();
+      renderScores();
+      scoreStatus.textContent = 'Dieser Eintrag ist nicht mehr vorhanden.';
+      return;
+    }
+    entry.name = name;
+    if (entry.id === sessionId) playerName = name;
+    endScoreEdit();
+    persistScores('Spielname geändert.');
     return;
   }
   playerName = name;
