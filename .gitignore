@@ -1,0 +1,21 @@
+﻿# Lokale Editor- und Betriebssystemdateien
+*.code-workspace
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Temporäre Dateien und Browser-Testausgaben
+*.log
+*.tmp
+*.bak
+.playwright-mcp/
+playwright-report/
+test-results/
+
+# Lokale Zugangsdaten
+.env
+.env.*
+*.pem
+*.key

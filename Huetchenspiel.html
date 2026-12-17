@@ -1,0 +1,364 @@
+﻿<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hütchenspiel</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#111b18;color:#fff4dc;font:1rem system-ui,sans-serif}
+main{width:min(92vw,620px);text-align:center;padding:24px}
+#balance{display:block;width:max-content;margin:0 0 12px auto;padding:.4em .75em;border:1px solid #a79877;border-radius:8px;color:#fff4dc;font-variant-numeric:tabular-nums}
+h1{font-size:clamp(2rem,7vw,3.8rem);margin:0}
+#status{min-height:3em;color:#e3ddbd}
+#table{position:relative;height:clamp(150px,34vw,220px);background:#255449;border:7px solid #936140;border-radius:22px;box-shadow:0 12px 0 #533720,inset 0 0 35px #193b33;margin:0 0 30px}
+#ball,.cup{position:absolute;left:var(--left);transform:translateX(-50%);bottom:20%}
+.cup{transition:bottom .24s ease}
+#ball{width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 34% 30%,#ffb3a5,#f3423a 55%,#a91615);box-shadow:0 4px 5px #142b23}
+.cup{width:25%;max-width:112px;height:49%;border:0;background:linear-gradient(100deg,#7c2d0b,#ed8037 32%,#ffae5d 50%,#a9481c 85%);border-radius:38% 38% 12% 12% / 25% 25% 12% 12%;clip-path:polygon(17% 0,83% 0,100% 100%,0 100%);box-shadow:inset 0 -7px #783209}
+.cup.raised{bottom:42%}
+.cup:enabled{cursor:pointer}
+.cup:enabled:hover,.cup:focus-visible{filter:brightness(1.3)}
+#start{font:inherit;font-weight:bold;border:0;border-radius:8px;padding:.7em 1.4em;background:#f6cb75;color:#281a12;cursor:pointer}
+#start:disabled{opacity:.55;cursor:default}
+#controls{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:12px}
+#difficulty{font:inherit;color:#fff4dc;background:#21332d;border:1px solid #a79877;border-radius:8px;padding:.6em}
+@media(prefers-reduced-motion:reduce){.cup,#ball{transition:none}}
+dialog{width:min(92vw,540px);padding:20px;border:1px solid #a79877;border-radius:16px;background:#21332d;color:inherit}
+dialog::backdrop{background:#0b1412b8}
+dialog h2{margin:0}
+#photo-field{position:relative;height:clamp(170px,42vh,300px);overflow:hidden;border:2px solid #ad8e61;border-radius:10px;background:linear-gradient(#57776b 0 42%,#35564a 42% 60%,#293f32 60%);cursor:crosshair;touch-action:none}
+#deer,#viewfinder{position:absolute;transform:translate(-50%,-50%);pointer-events:none}
+#deer{display:grid;place-items:center;line-height:1;font-size:3.75rem}
+#viewfinder{width:34px;height:34px;color:#ffe0a2}
+#viewfinder::before,#viewfinder::after{content:"";position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);background:currentColor;box-shadow:0 0 2px 1px #17231e}
+#viewfinder::before{width:100%;height:2px}
+#viewfinder::after{width:2px;height:100%}
+#viewfinder.aligned{color:#adf4ad}
+#photo-result{min-height:1.5em}
+.photo-controls{display:flex;flex-wrap:wrap;gap:8px}
+.photo-controls button,#score-form button{font:inherit;padding:.45em .85em;border:0;border-radius:6px;cursor:pointer;background:#f6cb75;color:#281a12}
+#leaderboard{margin-top:24px;padding:12px;border:1px solid #a79877;border-radius:10px;text-align:left}
+#leaderboard summary{cursor:pointer;font-weight:bold}
+#score-form{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#player-name{font:inherit;min-width:0;max-width:100%;padding:.4em}
+#scores{padding-inline-start:1.75em;overflow-wrap:anywhere}
+</style>
+<main>
+<output id="balance" aria-label="Spielguthaben">250,00 €</output>
+<h1>Hütchenspiel</h1>
+<p id="status" role="status">Merke dir das Hütchen mit der Kugel.</p>
+<div id="table" role="group" aria-label="Spielfeld">
+  <div id="ball" aria-hidden="true"></div>
+  <button class="cup" type="button" disabled></button>
+  <button class="cup" type="button" disabled></button>
+  <button class="cup" type="button" disabled></button>
+</div>
+<div id="controls">
+  <label for="difficulty">Schwierigkeit</label>
+  <select id="difficulty">
+    <option value="easy">Leicht</option>
+    <option value="normal" selected>Normal</option>
+    <option value="hard">Schwer</option>
+  </select>
+  <button id="start" type="button">Mischen</button>
+</div>
+<details id="leaderboard">
+  <summary>Bestenliste</summary>
+  <p>Deine Auszahlungen insgesamt: <output id="total-winnings">0,00 €</output></p>
+  <form id="score-form">
+    <label for="player-name">Spielname</label>
+    <input id="player-name" maxlength="24" required>
+    <button>Eintragen</button>
+  </form>
+  <p id="score-status" role="status">Die Bestenliste gilt für diesen Browser.</p>
+  <ol id="scores"></ol>
+</details>
+</main>
+<dialog id="photo-game" aria-labelledby="photo-title">
+  <h2 id="photo-title">Fotojagd</h2>
+  <p id="photo-help">Halte die Mitte des Fadenkreuzes auf dem Reh und klicke ins Bild. Mit der Tastatur steuerst du den Sucher per Pfeiltasten und löst mit der Leertaste aus.</p>
+  <div id="photo-field" tabindex="0" role="group" aria-label="Kamerasucher" aria-describedby="photo-help" autofocus>
+    <span id="deer" role="img" aria-label="Reh">🦌</span>
+    <span id="viewfinder" aria-hidden="true"></span>
+  </div>
+  <p id="photo-result" role="status"></p>
+  <form method="dialog" class="photo-controls">
+    <button id="take-photo" type="button">Foto machen</button>
+    <button>Zurück zum Hütchenspiel</button>
+  </form>
+</dialog>
+<script>
+const statusText = document.querySelector('#status');
+const start = document.querySelector('#start');
+const difficulty = document.querySelector('#difficulty');
+const balanceDisplay = document.querySelector('#balance');
+const totalDisplay = document.querySelector('#total-winnings');
+const scoreForm = document.querySelector('#score-form');
+const playerNameInput = document.querySelector('#player-name');
+const scoreStatus = document.querySelector('#score-status');
+const scoreList = document.querySelector('#scores');
+const ball = document.querySelector('#ball');
+const cups = [...document.querySelectorAll('.cup')];
+const photoGame = document.querySelector('#photo-game');
+const photoField = document.querySelector('#photo-field');
+const deer = document.querySelector('#deer');
+const viewfinder = document.querySelector('#viewfinder');
+const photoButton = document.querySelector('#take-photo');
+const photoResult = document.querySelector('#photo-result');
+const levels = {
+  easy: { swapDuration: 600, payout: 25 },
+  normal: { swapDuration: 280, payout: 50 },
+  hard: { swapDuration: 180, payout: 75 }
+};
+const positions = ['17%', '50%', '83%'];
+const names = ['Links', 'Mitte', 'Rechts'];
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+const stake = 50;
+const euros = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+let balance = 250;
+let totalWinnings = 0;
+let playerName = '';
+const scoreKey = 'huetchenspiel-leaderboard-v1';
+const sessionId = crypto.getRandomValues(new Uint32Array(4)).join('-');
+let scores = readScores();
+let order, winner, choosing = false;
+let aimX, aimY, photoStart, photoFrame, deerPhase;
+
+function drawPhotoScene(now) {
+  const seconds = (now - photoStart) / 1000;
+  const stride = deerPhase + seconds * 1.4;
+  deer.style.left = (50 + 27 * Math.sin(stride)) + '%';
+  deer.style.top = (58 + 6 * Math.sin(stride * 2) - 2 * Math.abs(Math.sin(seconds * 9))) + '%';
+  const x = aimX + 49 * Math.sin(seconds * 3.6);
+  const y = aimY + 31 * Math.sin(seconds * 4.5);
+  viewfinder.style.left = x + 'px';
+  viewfinder.style.top = y + 'px';
+  const target = deer.getBoundingClientRect();
+  const crosshair = viewfinder.getBoundingClientRect();
+  const dx = (crosshair.left + crosshair.width / 2 - target.left) / target.width - 0.5;
+  const dy = (crosshair.top + crosshair.height / 2 - target.top) / target.height - 0.5;
+  const aligned = dx ** 2 + dy ** 2 <= 0.21;
+  viewfinder.classList.toggle('aligned', aligned);
+  return aligned;
+}
+
+function animateViewfinder(now) {
+  drawPhotoScene(now);
+  photoFrame = requestAnimationFrame(animateViewfinder);
+}
+
+function openPhotoGame() {
+  photoResult.textContent = '';
+  photoButton.disabled = false;
+  deerPhase = Math.random() * 2 * Math.PI;
+  photoGame.showModal();
+  aimX = photoField.clientWidth / 2;
+  aimY = photoField.clientHeight / 3;
+  photoStart = performance.now();
+  animateViewfinder(photoStart);
+}
+
+function takePhoto() {
+  if (photoButton.disabled) return;
+  photoButton.disabled = true;
+  cancelAnimationFrame(photoFrame);
+  if (drawPhotoScene(performance.now())) {
+    const photoPayout = levels[difficulty.value].payout / 2;
+    updateBalance(photoPayout);
+    photoResult.textContent = 'Foto gelungen! Du erhältst ' + euros.format(photoPayout) + '.';
+  } else {
+    photoResult.textContent = 'Foto misslungen. Dein einziger Versuch ist vorbei.';
+  }
+}
+
+function aimAtPointer(event) {
+  if (photoButton.disabled) return;
+  const field = photoField.getBoundingClientRect();
+  aimX = event.clientX - field.left - photoField.clientLeft;
+  aimY = event.clientY - field.top - photoField.clientTop;
+}
+
+photoField.addEventListener('pointermove', aimAtPointer);
+photoField.addEventListener('click', event => {
+  aimAtPointer(event);
+  takePhoto();
+});
+photoButton.addEventListener('click', takePhoto);
+photoField.addEventListener('keydown', event => {
+  const directions = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] };
+  if (event.code === 'Space') {
+    event.preventDefault();
+    takePhoto();
+  } else if (directions[event.key] && !photoButton.disabled) {
+    event.preventDefault();
+    const [dx, dy] = directions[event.key];
+    aimX = Math.max(0, Math.min(photoField.clientWidth, aimX + dx));
+    aimY = Math.max(0, Math.min(photoField.clientHeight, aimY + dy));
+  }
+});
+photoGame.addEventListener('close', () => {
+  cancelAnimationFrame(photoFrame);
+  finishRound();
+});
+
+function updateBalance(amount) {
+  balance += amount;
+  balanceDisplay.textContent = euros.format(balance);
+  if (amount > 0) {
+    totalWinnings += amount;
+    totalDisplay.textContent = euros.format(totalWinnings);
+    if (playerName) saveScore();
+  }
+}
+
+function readScores() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(scoreKey));
+    return Array.isArray(stored) ? stored : [];
+  } catch {
+    return [];
+  }
+}
+
+function renderScores() {
+  scoreList.replaceChildren();
+  for (const score of scores) {
+    const entry = document.createElement('li');
+    entry.textContent = score.name + ' · ' + euros.format(score.total);
+    scoreList.append(entry);
+  }
+}
+
+function saveScore() {
+  // Read again so scores saved in another tab are included.
+  const entries = new Map([...scores, ...readScores()].map(score => [score.id, score]));
+  entries.set(sessionId, { id: sessionId, name: playerName, total: totalWinnings });
+  scores = [...entries.values()].sort((a, b) => b.total - a.total).slice(0, 10);
+  renderScores();
+  try {
+    localStorage.setItem(scoreKey, JSON.stringify(scores));
+    scoreStatus.textContent = scores.some(score => score.id === sessionId)
+      ? 'Dein Ergebnis wurde gespeichert.'
+      : 'Dein Ergebnis liegt außerhalb der ersten zehn Plätze.';
+  } catch {
+    scoreStatus.textContent = 'Der Browser blockiert das Speichern. Die Liste gilt bis zum Neuladen.';
+  }
+}
+
+scoreForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const name = playerNameInput.value.trim();
+  if (!name) {
+    scoreStatus.textContent = 'Gib einen Spielnamen ein.';
+    return;
+  }
+  playerName = name;
+  saveScore();
+});
+renderScores();
+
+function finishRound() {
+  if (balance < stake) {
+    statusText.textContent += ' Für eine weitere Runde brauchst du ' + euros.format(stake) + '.';
+    return;
+  }
+  start.textContent = 'Neue Runde';
+  start.disabled = false;
+  start.focus({preventScroll:true});
+}
+
+function placeCups() {
+  order.forEach((cup, position) => {
+    cup.style.setProperty('--left', positions[position]);
+    cup.setAttribute('aria-label', names[position]);
+    if (cup.disabled) cup.tabIndex = -1;
+    else cup.tabIndex = position + 1;
+  });
+  ball.style.setProperty('--left', positions[order.indexOf(winner)]);
+}
+
+function prepareRound() {
+  difficulty.disabled = false;
+  order = [...cups];
+  winner = cups[Math.floor(Math.random() * cups.length)];
+  cups.forEach(cup => {
+    cup.disabled = true;
+    cup.classList.toggle('raised', cup === winner);
+  });
+  placeCups();
+  ball.hidden = false;
+  statusText.textContent = 'Die Kugel liegt ' + names[order.indexOf(winner)].toLowerCase() + '.';
+  start.textContent = 'Mischen';
+}
+
+function animateSwap(cup, from, to, front, duration) {
+  const y = front ? 30 : -45;
+  return cup.animate([
+    { left: positions[from], transform: 'translate(-50%, 0)' },
+    { left: positions[from], transform: `translate(-50%, ${y * 0.6}%)`, offset: 0.18 },
+    { transform: `translate(-50%, ${y}%)`, offset: 0.5 },
+    { left: positions[to], transform: `translate(-50%, ${y * 0.6}%)`, offset: 0.82 },
+    { left: positions[to], transform: 'translate(-50%, 0)' }
+  ], { duration, easing: 'ease-in-out', fill: 'forwards' });
+}
+
+async function mix() {
+  if (balance < stake) return;
+  start.disabled = true;
+  difficulty.disabled = true;
+  updateBalance(-stake);
+  const duration = levels[difficulty.value].swapDuration;
+  statusText.textContent = 'Die Hütchen werden gemischt …';
+  winner.classList.remove('raised');
+  await pause(300);
+  ball.hidden = true;
+  const swaps = [[0, 1], [1, 2], [0, 2]];
+  let previous = -1;
+  for (let step = 0; step < 5; step++) {
+    const choices = swaps.filter((_, index) => index !== previous);
+    const pair = choices[Math.floor(Math.random() * choices.length)];
+    previous = swaps.indexOf(pair);
+    const [left, right] = pair;
+    order[left].style.zIndex = '1';
+    const animations = [
+      animateSwap(order[left], left, right, true, duration),
+      animateSwap(order[right], right, left, false, duration)
+    ];
+    await Promise.all(animations.map(animation => animation.finished));
+    order[left].style.zIndex = '';
+    [order[left], order[right]] = [order[right], order[left]];
+    placeCups();
+    animations.forEach(animation => animation.cancel());
+    await pause(50);
+  }
+  choosing = true;
+  cups.forEach(cup => { cup.disabled = false; });
+  placeCups();
+  statusText.textContent = 'Unter welchem Hütchen steckt die Kugel?';
+  order[0].focus({preventScroll:true});
+}
+
+start.addEventListener('click', () => {
+  if (start.textContent === 'Neue Runde') prepareRound();
+  else mix();
+});
+cups.forEach(cup => cup.addEventListener('click', () => {
+  if (!choosing) return;
+  choosing = false;
+  cups.forEach(button => { button.disabled = true; });
+  cup.classList.add('raised');
+  winner.classList.add('raised');
+  ball.hidden = false;
+  if (cup === winner) {
+    const { payout } = levels[difficulty.value];
+    updateBalance(payout);
+    statusText.textContent = 'Gewonnen! Du erhältst ' + euros.format(payout) + '.';
+    finishRound();
+  } else {
+    statusText.textContent = 'Daneben! Die Kugel lag ' + names[order.indexOf(winner)].toLowerCase() + '.';
+    openPhotoGame();
+  }
+}));
+prepareRound();
+</script>
+</html>
