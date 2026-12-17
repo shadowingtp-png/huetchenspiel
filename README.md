@@ -16,6 +16,8 @@ Nach einem falschen Tipp öffnet sich die Fotojagd. Folge dem laufenden Reh mit 
 
 Unter **Bestenliste** kannst du deinen Spielnamen eintragen. Der Gesamtgewinn summiert die Auszahlungen aus beiden Spielen vor Abzug der Einsätze. Die zehn besten Ergebnisse werden im jeweiligen Browser gespeichert. Beim Neuladen beginnt eine neue Spielsession.
 
+Mit weniger als 50 € Guthaben erscheint nach der Runde kurz **Lose**. Anschließend beginnt automatisch eine neue Partie mit 250 €. Gespeicherte Bestenlisteneinträge bleiben erhalten.
+
 ## Dateien
 
 - **index.html** ist der Einstieg für statisches Hosting.

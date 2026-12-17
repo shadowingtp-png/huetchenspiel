@@ -10,6 +10,7 @@ main{width:min(92vw,620px);text-align:center;padding:24px}
 #balance{display:block;width:max-content;margin:0 0 12px auto;padding:.4em .75em;border:1px solid #a79877;border-radius:8px;color:#fff4dc;font-variant-numeric:tabular-nums}
 h1{font-size:clamp(2rem,7vw,3.8rem);margin:0}
 #status{min-height:3em;color:#e3ddbd}
+#status.lose{min-height:0;padding:.4em;border-radius:8px;background:#f6cb75;color:#000;font-weight:bold}
 #table{position:relative;height:clamp(150px,34vw,220px);background:#255449;border:7px solid #936140;border-radius:22px;box-shadow:0 12px 0 #533720,inset 0 0 35px #193b33;margin:0 0 30px}
 #ball,.cup{position:absolute;left:var(--left);transform:translateX(-50%);bottom:20%}
 .cup{transition:bottom .24s ease}
@@ -106,20 +107,21 @@ const viewfinder = document.querySelector('#viewfinder');
 const photoButton = document.querySelector('#take-photo');
 const photoResult = document.querySelector('#photo-result');
 const levels = {
-  easy: { swapDuration: 600, payout: 25 },
-  normal: { swapDuration: 280, payout: 50 },
-  hard: { swapDuration: 180, payout: 75 }
+  easy: { swapDuration: 540, payout: 25 },
+  normal: { swapDuration: 250, payout: 50 },
+  hard: { swapDuration: 160, payout: 75 }
 };
 const positions = ['17%', '50%', '83%'];
 const names = ['Links', 'Mitte', 'Rechts'];
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const stake = 50;
+const startingBalance = 250;
 const euros = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
-let balance = 250;
+let balance = startingBalance;
 let totalWinnings = 0;
 let playerName = '';
 const scoreKey = 'huetchenspiel-leaderboard-v1';
-const sessionId = crypto.getRandomValues(new Uint32Array(4)).join('-');
+let sessionId = newSessionId();
 let scores = readScores();
 let order, winner, choosing = false;
 let aimX, aimY, photoStart, photoFrame, deerPhase;
@@ -211,6 +213,25 @@ function updateBalance(amount) {
   }
 }
 
+function newSessionId() {
+  return crypto.getRandomValues(new Uint32Array(4)).join('-');
+}
+
+function restartGame() {
+  sessionId = newSessionId();
+  playerName = '';
+  scoreStatus.textContent = 'Die Bestenliste gilt für diesen Browser.';
+  totalWinnings = 0;
+  totalDisplay.textContent = euros.format(totalWinnings);
+  balance = startingBalance;
+  balanceDisplay.textContent = euros.format(balance);
+  difficulty.value = 'normal';
+  statusText.classList.remove('lose');
+  prepareRound();
+  start.disabled = false;
+  start.focus({preventScroll:true});
+}
+
 function readScores() {
   try {
     const stored = JSON.parse(localStorage.getItem(scoreKey));
@@ -259,7 +280,9 @@ renderScores();
 
 function finishRound() {
   if (balance < stake) {
-    statusText.textContent += ' Für eine weitere Runde brauchst du ' + euros.format(stake) + '.';
+    statusText.textContent = 'Lose';
+    statusText.classList.add('lose');
+    setTimeout(restartGame, 2000);
     return;
   }
   start.textContent = 'Neue Runde';
